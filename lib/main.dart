@@ -1,186 +1,195 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'modele/redacteur.dart';
+import 'database/database_manager.dart';
 
-void main() {
-  runApp(const MonAppli());
+void main() async {
+  // Initialize databaseFactory for desktop platforms only
+  if (!kIsWeb) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  }
+
+  runApp(const MonApplication());
 }
 
-// ======================
-// Application principale
-// ======================
-class MonAppli extends StatelessWidget {
-  const MonAppli({super.key});
+class MonApplication extends StatelessWidget {
+  const MonApplication({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Magazine',
+    return const MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: const PageAccueil(),
+      home: RedacteurInterface(),
     );
   }
 }
 
 // ======================
-// Page d'accueil
+// INTERFACE REDACTEUR
 // ======================
-class PageAccueil extends StatelessWidget {
-  const PageAccueil({super.key});
+class RedacteurInterface extends StatefulWidget {
+  const RedacteurInterface({super.key});
+
+  @override
+  State<RedacteurInterface> createState() => _RedacteurInterfaceState();
+}
+
+class _RedacteurInterfaceState extends State<RedacteurInterface> {
+  final DatabaseManager db = DatabaseManager();
+
+  final TextEditingController nomController = TextEditingController();
+  final TextEditingController prenomController = TextEditingController();
+  final TextEditingController emailController = TextEditingController();
+
+  List<Redacteur> redacteurs = [];
+
+  @override
+  void initState() {
+    super.initState();
+    chargerRedacteurs();
+  }
+
+  void chargerRedacteurs() async {
+    final data = await db.getAllRedacteurs();
+    setState(() => redacteurs = data);
+  }
+
+  void ajouterRedacteur() async {
+    await db.insertRedacteur(
+      Redacteur.sansId(
+        nom: nomController.text,
+        prenom: prenomController.text,
+        email: emailController.text,
+      ),
+    );
+    nomController.clear();
+    prenomController.clear();
+    emailController.clear();
+    chargerRedacteurs();
+  }
+
+  void supprimerRedacteur(int id) async {
+    await db.deleteRedacteur(id);
+    chargerRedacteurs();
+  }
+
+  void modifierRedacteur(Redacteur redacteur) async {
+    nomController.text = redacteur.nom;
+    prenomController.text = redacteur.prenom;
+    emailController.text = redacteur.email;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Modifier le rédacteur'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nomController,
+              decoration: const InputDecoration(labelText: 'Nom'),
+            ),
+            TextField(
+              controller: prenomController,
+              decoration: const InputDecoration(labelText: 'Prénom'),
+            ),
+            TextField(
+              controller: emailController,
+              decoration: const InputDecoration(labelText: 'Email'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await db.updateRedacteur(
+                Redacteur(
+                  id: redacteur.id,
+                  nom: nomController.text,
+                  prenom: prenomController.text,
+                  email: emailController.text,
+                ),
+              );
+              nomController.clear();
+              prenomController.clear();
+              emailController.clear();
+              chargerRedacteurs();
+              Navigator.pop(context);
+            },
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.pink,
+        title: const Text('Gestion des rédacteurs'),
         centerTitle: true,
-        title: const Text('Magazine Infos'),
-        leading: IconButton(
-          icon: const Icon(Icons.menu),
-          onPressed: () {},
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: () {},
-          ),
-        ],
+        leading: const Icon(Icons.menu),
+        actions: const [Icon(Icons.search)],
       ),
-      body: SingleChildScrollView(
+      body: Padding(
+        padding: const EdgeInsets.all(12),
         child: Column(
-          children: const [
-            Image(
-              image: AssetImage('assets/images/magazineInfo.jpg'),
+          children: [
+            TextField(
+              controller: nomController,
+              decoration: const InputDecoration(labelText: 'Nom'),
             ),
-            PartieTitre(),
-            PartieTexte(),
-            PartieIcone(),
-            PartieRubrique(),
+            TextField(
+              controller: prenomController,
+              decoration: const InputDecoration(labelText: 'Prénom'),
+            ),
+            TextField(
+              controller: emailController,
+              decoration: const InputDecoration(labelText: 'Email'),
+            ),
+            const SizedBox(height: 10),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.pink),
+              onPressed: ajouterRedacteur,
+              icon: const Icon(Icons.add),
+              label: const Text('Ajouter un Rédacteur'),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: ListView.builder(
+                itemCount: redacteurs.length,
+                itemBuilder: (context, index) {
+                  final r = redacteurs[index];
+                  return ListTile(
+                    title: Text('${r.nom} ${r.prenom}'),
+                    subtitle: Text(r.email),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit),
+                          onPressed: () => modifierRedacteur(r),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete),
+                          onPressed: () => supprimerRedacteur(r.id!),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// ======================
-// Partie Titre
-// ======================
-class PartieTitre extends StatelessWidget {
-  const PartieTitre({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Bienvenue au Magazine Infos',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          SizedBox(height: 5),
-          Text(
-            'Votre magazine numérique, votre source d\'inspiration',
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ======================
-// Partie Texte
-// ======================
-class PartieTexte extends StatelessWidget {
-  const PartieTexte({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: const Text(
-        "Magazine Infos est bien plus qu’un simple magazine "
-        "d’informations. C’est votre passerelle vers le monde, "
-        "une source inestimable de connaissances et d’actualités "
-        "soigneusement sélectionnées pour vous éclairer sur "
-        "les enjeux mondiaux, la culture, la science, l’art "
-        "et même le divertissement.",
-        textAlign: TextAlign.justify,
-        style: TextStyle(fontSize: 14),
-      ),
-    );
-  }
-}
-
-// ======================
-// Partie Icônes
-// ======================
-class PartieIcone extends StatelessWidget {
-  const PartieIcone({super.key});
-
-  Widget buildItem(IconData icon, String label) {
-    return Column(
-      children: [
-        Icon(icon, color: Colors.pink),
-        const SizedBox(height: 5),
-        Text(
-          label,
-          style: const TextStyle(color: Colors.pink),
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.only(bottom: 10, top: 20),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          buildItem(Icons.phone, 'TEL'),
-          buildItem(Icons.email, 'MAIL'),
-          buildItem(Icons.share, 'PARTAGE'),
-        ],
-      ),
-    );
-  }
-}
-
-// ======================
-// Partie Rubrique
-// ======================
-class PartieRubrique extends StatelessWidget {
-  const PartieRubrique({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.asset('assets/images/presse.jpg'),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.asset('assets/images/mode.jpg'),
-            ),
-          ),
-        ],
       ),
     );
   }
